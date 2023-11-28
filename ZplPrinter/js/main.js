@@ -5,10 +5,9 @@ global.$ = $;
 global.jQuery = $;
 const net = require('net');
 
-let socketId, clientSocketInfo;
+let clientSocketInfo;
 let server;
 const configs = {};
-const pathEntry = null;
 
 const defaults = {
     isOn: true,
@@ -23,7 +22,9 @@ const defaults = {
     saveLabels: false,
     filetype: '1',
     path: null,
-    counter: 0
+    counter: 0,
+    printer: '',
+    paperSize: ''
 };
 
 $(function () {
