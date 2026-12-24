@@ -1,6 +1,7 @@
 //! The emulated network printer: a TCP listener that accepts raw ZPL
 //! (like port 9100 on a real Zebra printer), renders each label through
-//! the Labelary web service and optionally saves it to disk.
+//! the built-in offline renderer (labelize) or the Labelary web service,
+//! and optionally saves it to disk.
 
 use std::{net::SocketAddr, path::PathBuf, time::SystemTime};
 
@@ -14,7 +15,7 @@ use tokio::{
 };
 
 use crate::{
-    config::{self, Config, FileType},
+    config::{self, Config, FileType, Renderer},
     AppState,
 };
 
@@ -48,6 +49,7 @@ struct PrintedLabel {
     width_in: f64,
     height_in: f64,
     density: u8,
+    renderer: Renderer,
     peer: Option<String>,
     saved_to: Option<String>,
     received_at: u64,
@@ -179,7 +181,7 @@ pub async fn print_label(app: &AppHandle, zpl: Vec<u8>, peer: Option<SocketAddr>
         (cfg.clone(), id)
     };
 
-    let png = match render(&state.http, &cfg, &zpl, "image/png").await {
+    let png = match render(&state.http, &cfg, &zpl, Format::Png).await {
         Ok(png) => png,
         Err(e) => {
             notify(app, "error", format!("Label {id} could not be rendered: {e}"));
@@ -191,7 +193,7 @@ pub async fn print_label(app: &AppHandle, zpl: Vec<u8>, peer: Option<SocketAddr>
     if cfg.save_labels {
         let result = match cfg.file_type {
             FileType::Png => save_file(&cfg, id, &png),
-            FileType::Pdf => match render(&state.http, &cfg, &zpl, "application/pdf").await {
+            FileType::Pdf => match render(&state.http, &cfg, &zpl, Format::Pdf).await {
                 Ok(pdf) => save_file(&cfg, id, &pdf),
                 Err(e) => Err(e),
             },
@@ -208,6 +210,7 @@ pub async fn print_label(app: &AppHandle, zpl: Vec<u8>, peer: Option<SocketAddr>
         width_in: cfg.width_in(),
         height_in: cfg.height_in(),
         density: cfg.density,
+        renderer: cfg.renderer,
         peer: peer.map(|p| p.to_string()),
         saved_to,
         received_at: SystemTime::now()
@@ -218,12 +221,67 @@ pub async fn print_label(app: &AppHandle, zpl: Vec<u8>, peer: Option<SocketAddr>
     let _ = app.emit("label", label);
 }
 
+#[derive(Clone, Copy)]
+enum Format {
+    Png,
+    Pdf,
+}
+
 async fn render(
     http: &reqwest::Client,
     cfg: &Config,
     zpl: &[u8],
-    accept: &str,
+    format: Format,
 ) -> Result<Vec<u8>, String> {
+    match cfg.renderer {
+        Renderer::Offline => {
+            let (cfg, zpl) = (cfg.clone(), zpl.to_vec());
+            // Rendering is CPU-bound; keep it off the async workers.
+            tauri::async_runtime::spawn_blocking(move || render_offline(&cfg, &zpl, format))
+                .await
+                .map_err(|e| e.to_string())?
+        }
+        Renderer::Labelary => render_labelary(http, cfg, zpl, format).await,
+    }
+}
+
+fn render_offline(cfg: &Config, zpl: &[u8], format: Format) -> Result<Vec<u8>, String> {
+    let dpmm = f64::from(cfg.density);
+    // Match Labelary's canvas: whole dots at the nominal dpi (8 dpmm = 203
+    // dpi, so 4x6 in = 812x1218). labelize rounds partial dots up, so hand
+    // it a size that is an exact number of dots.
+    let dpi = match cfg.density {
+        6 => 152.0,
+        8 => 203.0,
+        12 => 300.0,
+        _ => 600.0,
+    };
+    let exact_mm = |inches: f64| (inches * dpi + 1e-9).floor() / dpmm;
+    let options = labelize::RenderOptions {
+        language: Some(labelize::Language::Zpl),
+        width_mm: Some(exact_mm(cfg.width_in())),
+        height_mm: Some(exact_mm(cfg.height_in())),
+        dpmm: cfg.density.into(),
+        // A thermal printer only prints black or white dots.
+        antialias: false,
+    };
+    let rendered = match format {
+        Format::Png => labelize::render_png(zpl, options),
+        Format::Pdf => labelize::render_pdf(zpl, options),
+    };
+    rendered.map(|r| r.bytes).map_err(|e| format!("Offline renderer: {e}"))
+}
+
+async fn render_labelary(
+    http: &reqwest::Client,
+    cfg: &Config,
+    zpl: &[u8],
+    format: Format,
+) -> Result<Vec<u8>, String> {
+    let accept = match format {
+        Format::Png => "image/png",
+        Format::Pdf => "application/pdf",
+    };
     let url = format!(
         "{LABELARY_URL}/{}dpmm/labels/{}x{}/0/",
         cfg.density,
@@ -277,6 +335,20 @@ mod tests {
         let mut buf = b"  ^XZ\n".to_vec();
         assert!(take_complete_labels(&mut buf).is_empty());
         assert!(is_blank(&buf));
+    }
+
+    #[test]
+    fn renders_offline_png_and_pdf() {
+        let cfg = Config::default();
+        let zpl = b"^XA^FO50,50^A0N,50,50^FDHello^FS^FO50,150^BCN,100^FD12345^FS^XZ";
+        let png = render_offline(&cfg, zpl, Format::Png).unwrap();
+        assert!(png.starts_with(b"\x89PNG"));
+        // 4x6 in at 8 dpmm is 812x1218 dots; width/height sit in the IHDR chunk.
+        let w = u32::from_be_bytes(png[16..20].try_into().unwrap());
+        let h = u32::from_be_bytes(png[20..24].try_into().unwrap());
+        assert_eq!((w, h), (812, 1218));
+        let pdf = render_offline(&cfg, zpl, Format::Pdf).unwrap();
+        assert!(pdf.starts_with(b"%PDF"));
     }
 
     #[test]

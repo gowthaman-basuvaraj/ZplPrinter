@@ -66,6 +66,18 @@
 
         <div class="dialog-body">
           <fieldset>
+            <legend>Rendering</legend>
+            <label class="field">
+              <span>Renderer</span>
+              <select name="renderer">
+                <option value="offline">Built-in (offline)</option>
+                <option value="labelary">Labelary web service</option>
+              </select>
+            </label>
+            <p class="hint" id="renderer-hint"></p>
+          </fieldset>
+
+          <fieldset>
             <legend>Label</legend>
             <label class="field">
               <span>Print density</span>

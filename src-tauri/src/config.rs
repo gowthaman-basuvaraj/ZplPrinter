@@ -38,11 +38,22 @@ impl FileType {
     }
 }
 
+/// Which engine turns ZPL into an image.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Renderer {
+    /// Built-in offline renderer (labelize).
+    Offline,
+    /// The Labelary web service.
+    Labelary,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Config {
     /// Whether the printer should be listening when the app starts.
     pub is_on: bool,
+    pub renderer: Renderer,
     /// Print density in dots per millimetre (6, 8, 12 or 24).
     pub density: u8,
     pub width: f64,
@@ -63,6 +74,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             is_on: true,
+            renderer: Renderer::Offline,
             density: 8,
             width: 4.0,
             height: 6.0,

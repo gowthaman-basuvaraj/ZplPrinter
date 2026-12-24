@@ -5,9 +5,16 @@ import { ask, open } from "@tauri-apps/plugin-dialog";
 
 type Unit = "in" | "cm" | "mm";
 type FileType = "png" | "pdf";
+type Renderer = "offline" | "labelary";
+
+const RENDERER_HINTS: Record<Renderer, string> = {
+  offline: "Labels are drawn on this computer. Fast, private and works without internet.",
+  labelary: "Labels are sent to api.labelary.com. Needs internet; use it to compare against Labelary's output.",
+};
 
 interface Config {
   isOn: boolean;
+  renderer: Renderer;
   density: number;
   width: number;
   height: number;
@@ -33,6 +40,7 @@ interface PrintedLabel {
   widthIn: number;
   heightIn: number;
   density: number;
+  renderer: Renderer;
   peer: string | null;
   savedTo: string | null;
   receivedAt: number;
@@ -138,6 +146,7 @@ function addLabel(label: PrintedLabel) {
     `#${String(label.id).padStart(6, "0")}`,
     `${fmtSize(label.widthIn)} × ${fmtSize(label.heightIn)} ${config.unit}`,
     `${label.density} dpmm`,
+    label.renderer === "labelary" ? "Labelary" : "offline",
     time,
     label.peer ? `from ${label.peer}` : "test print",
   ];
@@ -193,6 +202,10 @@ function syncSaveOptions() {
     .forEach((el) => ((el as HTMLInputElement).disabled = !enabled));
 }
 
+function syncRendererHint() {
+  $("#renderer-hint").textContent = RENDERER_HINTS[field("renderer").value as Renderer];
+}
+
 function openSettings() {
   for (const [key, value] of Object.entries(config)) {
     const el = field(key);
@@ -202,6 +215,7 @@ function openSettings() {
   }
   ui.settingsError.textContent = "";
   syncSaveOptions();
+  syncRendererHint();
   ui.settings.showModal();
 }
 
@@ -210,6 +224,7 @@ function readSettings(): Config {
   const checked = (n: string) => (field(n) as HTMLInputElement).checked;
   return {
     ...config,
+    renderer: field("renderer").value as Renderer,
     density: num("density"),
     width: num("width"),
     height: num("height"),
@@ -277,6 +292,7 @@ async function init() {
   $("#btn-test").addEventListener("click", () => ui.test.showModal());
   $("#btn-path").addEventListener("click", choosePath);
   field("saveLabels").addEventListener("change", syncSaveOptions);
+  field("renderer").addEventListener("change", syncRendererHint);
   ui.settingsForm.addEventListener("submit", saveSettings);
   ui.testForm.addEventListener("submit", testPrint);
   wireDialog(ui.settings);

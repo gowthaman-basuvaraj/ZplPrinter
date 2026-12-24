@@ -23,6 +23,7 @@ tokio = { version = "1", features = ["net", "io-util", "sync", "time", "macros"]
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 base64 = "0.22"
 log = "0.4"
+labelize = "1.14"
 
 [profile.release]
 codegen-units = 1
