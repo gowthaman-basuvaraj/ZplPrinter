@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/src/assets/icon.svg" />
+    <title>Zpl Printer</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <header class="titlebar" data-tauri-drag-region>
+      <img class="titlebar-icon" src="/src/assets/icon.svg" alt="" data-tauri-drag-region />
+      <span class="titlebar-title" data-tauri-drag-region>Zpl Printer</span>
+      <div class="titlebar-buttons">
+        <button id="win-min" class="win-btn" title="Minimize" aria-label="Minimize">
+          <svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
+        </button>
+        <button id="win-close" class="win-btn win-close" title="Close" aria-label="Close">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="toolbar">
+      <label class="power" title="Turn the printer on or off">
+        <input id="power" type="checkbox" role="switch" />
+        <span class="power-track"><span class="power-thumb"></span></span>
+        <span class="power-text">
+          <strong id="status-title">Offline</strong>
+          <small id="status-detail">Printer is not listening</small>
+        </span>
+      </label>
+      <div class="toolbar-actions">
+        <button id="btn-test" class="icon-btn" title="Print ZPL from the app" aria-label="Test print">
+          <svg viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-3M7 14h10v7H7z" /></svg>
+        </button>
+        <button id="btn-clear" class="icon-btn" title="Clear labels" aria-label="Clear labels" disabled>
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+        </button>
+        <button id="btn-settings" class="icon-btn" title="Printer settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" /><circle cx="15" cy="6" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="18" r="2" /></svg>
+        </button>
+      </div>
+    </section>
+
+    <main id="feed" class="feed">
+      <div id="empty" class="empty">
+        <svg viewBox="0 0 24 24" class="empty-icon"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3" /></svg>
+        <h2>Waiting for labels</h2>
+        <p>Send ZPL to the printer address, for example:</p>
+        <code id="empty-hint"></code>
+      </div>
+    </main>
+
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+
+    <dialog id="settings" class="dialog">
+      <form id="settings-form" method="dialog">
+        <header class="dialog-head">
+          <h2>Printer settings</h2>
+          <button type="button" class="icon-btn" data-close aria-label="Close">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </header>
+
+        <div class="dialog-body">
+          <fieldset>
+            <legend>Rendering</legend>
+            <label class="field">
+              <span>Renderer</span>
+              <select name="renderer">
+                <option value="offline">Built-in (offline)</option>
+                <option value="labelary">Labelary web service</option>
+              </select>
+            </label>
+            <p class="hint" id="renderer-hint"></p>
+          </fieldset>
+
+          <fieldset>
+            <legend>Label</legend>
+            <label class="field">
+              <span>Print density</span>
+              <select name="density">
+                <option value="6">6 dpmm (152 dpi)</option>
+                <option value="8">8 dpmm (203 dpi)</option>
+                <option value="12">12 dpmm (300 dpi)</option>
+                <option value="24">24 dpmm (600 dpi)</option>
+              </select>
+            </label>
+            <div class="row">
+              <label class="field">
+                <span>Width</span>
+                <input name="width" type="number" step="0.01" min="0.1" required />
+              </label>
+              <label class="field">
+                <span>Height</span>
+                <input name="height" type="number" step="0.01" min="0.1" required />
+              </label>
+              <label class="field">
+                <span>Unit</span>
+                <select name="unit">
+                  <option value="in">inches</option>
+                  <option value="cm">cm</option>
+                  <option value="mm">mm</option>
+                </select>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Network</legend>
+            <div class="row">
+              <label class="field grow">
+                <span>Host</span>
+                <input name="host" type="text" required spellcheck="false" placeholder="127.0.0.1" />
+              </label>
+              <label class="field">
+                <span>Port</span>
+                <input name="port" type="number" min="1" max="65535" required />
+              </label>
+            </div>
+            <div class="row">
+              <label class="field">
+                <span>Read buffer (bytes)</span>
+                <input name="bufferSize" type="number" min="1024" step="1024" required />
+              </label>
+              <label class="check grow">
+                <input name="keepTcpSocket" type="checkbox" />
+                <span>Keep TCP connection open
+                  <small>For serial bridges such as socat</small></span>
+              </label>
+            </div>
+            <p class="hint">Use 0.0.0.0 as host to accept labels from other machines.</p>
+          </fieldset>
+
+          <fieldset>
+            <legend>Save labels</legend>
+            <label class="check">
+              <input name="saveLabels" type="checkbox" />
+              <span>Save every label to a folder</span>
+            </label>
+            <div class="row save-opts">
+              <label class="field">
+                <span>Format</span>
+                <select name="fileType">
+                  <option value="png">PNG</option>
+                  <option value="pdf">PDF</option>
+                </select>
+              </label>
+              <label class="field grow">
+                <span>Folder</span>
+                <div class="path-picker">
+                  <input name="path" type="text" readonly placeholder="No folder chosen" />
+                  <button type="button" id="btn-path" class="btn">Choose…</button>
+                </div>
+              </label>
+            </div>
+          </fieldset>
+        </div>
+
+        <footer class="dialog-foot">
+          <span id="settings-error" class="form-error"></span>
+          <button type="button" class="btn" data-close>Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog id="test" class="dialog">
+      <form id="test-form" method="dialog">
+        <header class="dialog-head">
+          <h2>Test print</h2>
+          <button type="button" class="icon-btn" data-close aria-label="Close">
+            <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </header>
+        <div class="dialog-body">
+          <textarea name="zpl" rows="10" spellcheck="false">^XA
+^CF0,60
+^FO50,50^FDZpl Printer^FS
+^CF0,30
+^FO50,130^FDTest label^FS
+^FO50,180^BY3^BCN,100,Y,N,N^FD123456^FS
+^XZ</textarea>
+        </div>
+        <footer class="dialog-foot">
+          <button type="button" class="btn" data-close>Cancel</button>
+          <button type="submit" class="btn btn-primary">Print</button>
+        </footer>
+      </form>
+    </dialog>
+  </body>
+</html>
