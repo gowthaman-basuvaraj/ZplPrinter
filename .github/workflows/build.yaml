@@ -7,6 +7,7 @@ on:
     tags:
       - v*
   pull_request:
+  workflow_dispatch:
 
 jobs:
   check:
@@ -40,10 +41,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # One universal app (Apple Silicon + Intel) needs only one macOS
-          # runner; separate per-arch jobs kept waiting for a free runner.
+          # One universal app (Apple Silicon + Intel). Built on the Intel
+          # runner pool: hosted macOS arm64 runners repeatedly went
+          # unassigned ("not acquired ... after multiple attempts").
+          # macos-15-intel is supported until fall 2027.
           - name: macOS universal
-            os: macos-latest
+            os: macos-15-intel
             args: --target universal-apple-darwin
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
           - name: Linux x64
