@@ -12,7 +12,7 @@ Installers on the [Releases](https://github.com/MrL0co/ZplPrinter/releases/lates
 
 * Windows: NSIS setup (`.exe`) and MSI (`.msi`), for x64, x86 and arm64
 * Linux: `.deb`, `.rpm` and `.AppImage`, for x64 and arm64
-* macOS: `.dmg` and `.app`, for Apple Silicon and Intel
+* macOS: universal `.dmg` and `.app` (Apple Silicon and Intel)
 
 ## Usage
 
